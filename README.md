@@ -110,6 +110,45 @@ With the NLP news-cloud extractor (spaCy):
 pip install -e ".[nlp]"
 ```
 
+## Progress callbacks
+
+Long-running fetches and computations — most of the `DataZoo/market`
+fetchers and the strategy engine's snapshot and backtest entry points —
+take an optional `progress` keyword (default `None`). When a callable
+is passed, it is invoked as `progress(done, total, label)`:
+
+- Once before the work starts, with `done == 0` (the label is `""`, or
+  an opening label such as `"fetching shares outstanding"`).
+- Once after each completed unit of work, in completion order — work
+  that runs on a thread pool reports as its futures finish, not in
+  input order.
+- `total` is the number of units in the call (tickers, download
+  chunks, feeds, contracts, sources, strategies, rebalances); `label`
+  names the unit just completed (a ticker, a feed name, a strategy
+  name, a rebalance date) and may be `""`.
+- Counts always come from the work itself, never from a timer.
+
+What a consumer can rely on:
+
+- Results are identical with or without a callback; `progress=None`
+  is exactly the no-report path. A callback may change internal
+  batching — `download_close_prices` downloads in chunks of 20 so the
+  counts are real — never the assembled result.
+- Calls arrive one at a time, on the thread that called the function,
+  so a UI callback needs no locking.
+- A multi-stage build reports stage by stage: `total` can change when
+  a new stage begins, and a wrapper may re-label a sub-stage's calls
+  (the linked news cloud prefixes its tone stage's labels). Treat each
+  distinct `total` as a fresh stage and re-baseline any rate or ETA
+  estimate on it.
+
+```python
+def show(done, total, label):
+    print(f"{done} of {total} · {label}")
+
+prices = download_close_prices(tickers, progress=show)
+```
+
 ## Energy market optimization (salvaged from the Optimization repo)
 
 ```
